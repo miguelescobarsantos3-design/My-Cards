@@ -669,6 +669,10 @@ html[data-size="grande"] .form{grid-template-columns:minmax(0,1fr)}
   </section>
   </div>
 
+  <div class="tabpanel" id="tab-dinero" hidden>
+  <div id="dineroBox"><div class="empty">Cargando…</div></div>
+  </div>
+
   <div class="tabpanel" id="tab-analisis" hidden>
     <section class="kpis">
       <div class="card kpi"><div class="label">Uso de tu crédito total</div><div class="value num" id="aUso">—</div><div class="sub" id="aUsoSub"></div></div>
@@ -698,6 +702,7 @@ html[data-size="grande"] .form{grid-template-columns:minmax(0,1fr)}
   <button type="button" role="tab" data-tab="pagos" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/></svg><span>Inicio</span></button>
   <button type="button" role="tab" data-tab="tarjetas" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg><span>Mis tarjetas</span><span class="count" id="tabCount" hidden></span></button>
   <button type="button" role="tab" data-tab="compras" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2h14v20l-3-2-2 2-2-2-2 2-2-2-3 2Z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg><span>Gastos</span></button>
+  <button type="button" role="tab" data-tab="dinero" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M21 9h-6a3 3 0 0 0 0 6h6Z"/><circle cx="15.5" cy="12" r=".6" fill="currentColor"/></svg><span>Mi dinero</span></button>
   <button type="button" role="tab" data-tab="analisis" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Análisis</span></button>
 </nav>
 <div class="overlay" id="ov" role="dialog" aria-modal="true" aria-labelledby="mTitle">
@@ -945,6 +950,7 @@ async function loadAll(){
     const [a,b]=await Promise.all([db.collection("tarjetas").get(),db.collection("msi").get()]);
     try{compras=normDocs(await db.collection("compras").get());}catch(e){}
     tarjetas=normDocs(a); msi=normDocs(b);
+    try{const g=await db.doc("config/dinero").get();const gd=g&&(typeof g.data==="function"?g.data():g.data);if(gd)dcfg=Object.assign({saldos:{},extras:[],prestamos:[]},gd);}catch(e){}
     try{const g=await db.doc("config/gastos").get();const gd=g&&(typeof g.data==="function"?g.data():g.data);if(gd)gcfg=Object.assign({cuentas:[],topes:{}},gd);}catch(e){}
     try{const c=await db.doc("config/alertas").get(); const cd=c&&(typeof c.data==="function"?c.data():c.data); if(cd){config=Object.assign(config,cd);configVersion=true;}}catch(e){}
     $("#syncLine").textContent="Datos guardados en la nube · actualizado "+new Date().toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"});
@@ -958,6 +964,7 @@ function subscribe(){
     db.collection("tarjetas").onSnapshot(s=>{gotA=true;tarjetas=normDocs(s);render();if(gotB){clearTimeout(timer);stamp();}},()=>{});
     db.collection("compras").onSnapshot(s=>{compras=normDocs(s);renderCompras();},()=>{});
     db.collection("msi").onSnapshot(s=>{gotB=true;msi=normDocs(s);render();if(gotA){clearTimeout(timer);stamp();}},()=>{});
+    db.doc("config/dinero").onSnapshot(s=>{const cd=s&&(typeof s.data==="function"?s.data():s.data);dcfg=Object.assign({saldos:{},extras:[],prestamos:[]},cd||{});try{renderDinero();}catch(e){console.error(e);}},()=>{});
     db.doc("config/gastos").onSnapshot(s=>{const cd=s&&(typeof s.data==="function"?s.data():s.data);gcfg=Object.assign({cuentas:[],topes:{}},cd||{});renderCompras();},()=>{});
     db.doc("config/alertas").onSnapshot(s=>{const cd=s&&(typeof s.data==="function"?s.data():s.data);if(cd){config=Object.assign(config,cd);configVersion=true;}},()=>{});
   }catch(e){ clearTimeout(timer); loadAll(); }
@@ -1669,6 +1676,7 @@ function openPayModal(id,pre){
       <label class="full" for="pCard">Tarjeta<select id="pCard">${pend.concat(otras).map(t=>`<option value="${esc(t.id)}" ${t.id===sel?"selected":""}>${esc(t.nombre)}${isPend(t)?" · faltan "+money(restanteDe(t)):""}</option>`).join("")}</select></label>
       <label for="pMonto">Monto pagado<input id="pMonto" type="number" step="0.01" inputmode="decimal" value="${pre.monto!=null?pre.monto:(t0?restanteDe(t0):"")}"></label>
       <label for="pFecha">Fecha del pago<input id="pFecha" type="date" max="${iso(today())}" value="${fs.f}"></label>
+      <label class="full" for="pDesde">¿De dónde pagaste?<select id="pDesde"><option value="">No decir</option><option value="efectivo">💵 Efectivo</option>${(gcfg.cuentas||[]).map(a=>`<option value="${esc(a.id)}">🏦 ${esc(a.nombre)}</option>`).join("")}</select></label>
       ${fs.aviso?`<p class="full" style="margin:0;color:var(--orange);font-weight:700;font-size:14px">⚠️ ${esc(fs.aviso)}</p>`:""}
     </div>
     <p class="muted" id="pInfo" style="margin:0"></p>
@@ -1690,7 +1698,7 @@ function openPayModal(id,pre){
     try{
       const pagado=Math.round((pagadoDe(t)+(isPend(t)?m:0))*100)/100;
       const cubre=isPend(t)&&pagado+0.5>=Number(t.pagoSinIntereses||0);
-      const pagos=(t.pagos||[]).concat([{monto:m,fecha:f,comprobante:pre.asset?pre.asset.id:null,ref:pre.ref||null,registrado:Date.now()}]);
+      const pagos=(t.pagos||[]).concat([{monto:m,fecha:f,comprobante:pre.asset?pre.asset.id:null,ref:pre.ref||null,registrado:Date.now()}]);const dsd=$("#pDesde")?$("#pDesde").value:"";if(dsd)pagos[pagos.length-1].desdeCta=dsd;
       const n=Object.assign({},t,{pagos,pagadoCiclo:isPend(t)?pagado:pagadoDe(t)});
       if(t.saldoTotal!=null)n.saldoTotal=Math.max(0,Math.round((Number(t.saldoTotal||0)-m)*100)/100);
       if(Number(t.limite)>0&&t.disponible!=null)n.disponible=Math.min(Number(t.limite),Math.round((Number(t.disponible||0)+m)*100)/100);
@@ -1827,6 +1835,7 @@ function renderPeriodo(){const box=$("#periodoBox");if(!box)return;
 function renderCompras(){
   try{renderPeriodo();}catch(e){console.error(e);}
   try{renderGastos();}catch(e){console.error(e);}
+  try{renderDinero();}catch(e){console.error(e);}
 }
 
 /* ---------- Gastos: crédito, débito y efectivo ---------- */
@@ -1965,6 +1974,145 @@ function openGaste(pre){pre=pre||{};
   $("#ovF").classList.remove("busy");$("#ovF").classList.add("open");draw();
   setTimeout(()=>{const i=$("#gMonto");if(i&&!i.value)i.focus();},60);}
 
+/* ---------- Mi dinero: tengo / debo / me deben ---------- */
+let dcfg={saldos:{},extras:[],prestamos:[]},dVerLiq=false;
+async function guardarDcfg(n){dcfg=Object.assign({saldos:{},extras:[],prestamos:[]},n);await saveDoc("config","dinero",JSON.parse(JSON.stringify(dcfg)));}
+function idTs(id){const m=String(id||"").match(/^[a-z]+-([0-9a-z]+)$/i);if(!m||m[1].length<9)return null;const v=parseInt(m[1].slice(0,-4),36);return v>1.6e12&&v<4e12?v:null;}
+function dCuentas(){return [{id:"efectivo",nombre:"Efectivo (cartera)",em:"💵",tipo:"efectivo"}]
+  .concat((gcfg.cuentas||[]).map(a=>({id:a.id,nombre:a.nombre,em:"🏦",tipo:"debito"})))
+  .concat((dcfg.extras||[]).map(a=>({id:a.id,nombre:a.nombre,em:a.tipo==="efectivo"?"💵":"🐷",tipo:a.tipo||"ahorro"})));}
+function dEsDespues(b,fecha,ts){if(!b||!fecha)return false;if(fecha>b.fecha)return true;if(fecha<b.fecha)return false;return ts!=null&&b.ts!=null&&ts>b.ts;}
+/* todo lo que mueve tu efectivo y tus cuentas */
+function dMovs(){const out=[];const ctas=gcfg.cuentas||[];
+  compras.forEach(c=>{const md=medioDe(c);if(md!=="efectivo"&&md!=="debito")return;const k=md==="efectivo"?"efectivo":c.cuenta;if(!k)return;
+    const m=Number(c.monto||0),ts=idTs(c.id),tp=c.tipo||"gasto";
+    out.push({k,m:tp==="entrada"?m:-m,f:c.fecha,ts,txt:c.producto||c.comercio||catDe(c),det:tp==="entrada"?"Entró":tp==="gasto"?"Gasto":tp==="pagoTarjeta"?"Pago de tarjeta":"Traspaso / retiro"});
+    if(md==="debito"&&tp==="traspaso"&&/retiro|cajero|atm|disp/i.test((c.comercio||"")+" "+(c.comoAparece||"")))out.push({k:"efectivo",m,f:c.fecha,ts,txt:"Retiro de cajero",det:"Entró a tu cartera"});});
+  tarjetas.forEach(t=>(t.pagos||[]).forEach(p=>{if(p.origen==="estado")return;let k=p.desdeCta||null;
+    if(!k&&p.origen==="debito"&&p.desde){const a=ctas.find(x=>x.nombre===p.desde);if(a)k=a.id;}
+    if(k)out.push({k,m:-Number(p.monto||0),f:p.fecha,ts:p.registrado||null,txt:"Pago "+t.nombre,det:"Pago de tarjeta"});}));
+  (dcfg.prestamos||[]).forEach(p=>{const debo=p.lado==="debo";
+    if(p.cuenta)out.push({k:p.cuenta,m:debo?Number(p.monto):-Number(p.monto),f:p.fecha,ts:p.ts,txt:debo?p.persona+" me prestó":"Le presté a "+p.persona,det:"Préstamo"});
+    (p.abonos||[]).forEach(a=>{if(a.cuenta)out.push({k:a.cuenta,m:debo?-Number(a.monto):Number(a.monto),f:a.fecha,ts:a.ts,txt:debo?"Le aboné a "+p.persona:p.persona+" me abonó",det:"Abono"});});});
+  return out;}
+function dSaldo(k,movs){const b=(dcfg.saldos||{})[k];if(!b)return null;return r2(Number(b.base||0)+(movs||dMovs()).filter(x=>x.k===k&&dEsDespues(b,x.f,x.ts)).reduce((s,x)=>s+x.m,0));}
+function dPend(p){return r2(Number(p.monto||0)-(p.abonos||[]).reduce((s,a)=>s+Number(a.monto||0),0));}
+/* deuda de una tarjeta: saldo total (incluye meses) + compras registradas después del corte */
+function dDeudaTc(t){const base=t.saldoTotal!=null?Number(t.saldoTotal||0):restanteDe(t);const desde=t.fechaCorte||"";
+  const nuevas=compras.filter(c=>c.tarjeta===t.id&&medioDe(c)==="credito"&&esGasto(c)&&(!desde||(c.fecha||"")>desde)).reduce((s,c)=>s+Number(c.monto||0),0);
+  return r2(base+nuevas);}
+function dCtaPick(sel,txtNo){const cs=dCuentas().filter(a=>(dcfg.saldos||{})[a.id]);
+  return `<div class="gpay">${cs.map(a=>`<button type="button" class="gopt" data-dcta="${esc(a.id)}" aria-pressed="${a.id===sel}">${a.em} ${esc(a.nombre)}</button>`).join("")}<button type="button" class="gopt" data-dcta="" aria-pressed="${!sel}">${esc(txtNo||"No mover mis saldos")}</button></div>`;}
+function dWirePick(get,set){$("#fBody").querySelectorAll("[data-dcta]").forEach(b=>b.onclick=()=>{set(b.dataset.dcta);$("#fBody").querySelectorAll("[data-dcta]").forEach(z=>z.setAttribute("aria-pressed",z===b));});}
+function dDefCta(){return (dcfg.saldos||{}).efectivo?"efectivo":"";}
+function dAbrir(){$("#ovF").classList.remove("busy");$("#ovF").classList.add("open");}
+
+function renderDinero(){const box=$("#dineroBox");if(!box)return;
+  const movs=dMovs();const cs=dCuentas().map(a=>Object.assign(a,{saldo:dSaldo(a.id,movs)}));
+  const tengo=r2(cs.reduce((s,a)=>s+(a.saldo||0),0));
+  const tcs=tarjetas.map(t=>({t,d:dDeudaTc(t)})).filter(x=>x.d>0.009).sort((a,b)=>b.d-a.d);
+  const debT=r2(tcs.reduce((s,x)=>s+x.d,0));
+  const pr=dcfg.prestamos||[];const vivo=p=>dPend(p)>0.009;
+  const pD=pr.filter(p=>p.lado==="debo"&&vivo(p)),pM=pr.filter(p=>p.lado==="medeben"&&vivo(p)),liq=pr.filter(p=>!vivo(p));
+  const debP=r2(pD.reduce((s,p)=>s+dPend(p),0)),meDeben=r2(pM.reduce((s,p)=>s+dPend(p),0));
+  const debo=r2(debT+debP),neto=r2(tengo+meDeben-debo);
+  const sinSaldo=cs.filter(a=>a.saldo===null);
+  const filaP=p=>{const pag=r2(Number(p.monto)-dPend(p)),pct=Math.min(100,Math.round(100*pag/Math.max(1,Number(p.monto))));const v=vivo(p);
+    return `<div class="gmv" data-dprest="${esc(p.id)}"><span class="gem">${p.lado==="debo"?"🙋":"🤝"}</span><div class="i"><b>${esc(p.persona)}</b><div class="gchips"><span class="gchip">Prestado ${money(p.monto)} · ${fd(p.fecha)}</span>${pag>0&&v?`<span class="gchip">abonado ${money(pag)}</span>`:""}${p.nota?`<span class="gchip">${esc(p.nota)}</span>`:""}</div>${v?`<div class="gbar" style="margin-top:6px"><i style="width:${pct}%;background:${p.lado==="debo"?"var(--red)":"var(--green)"}"></i></div>`:""}</div><div class="m">${v?money(dPend(p)):"✓"}<small>${!v?"liquidado":p.lado==="debo"?"le debes":"te debe"}</small></div></div>`;};
+  const recientes=movs.filter(x=>{const b=(dcfg.saldos||{})[x.k];return b&&dEsDespues(b,x.f,x.ts);}).sort((a,b)=>String(b.f).localeCompare(String(a.f))||((b.ts||0)-(a.ts||0))).slice(0,8);
+  const nomCta=k=>{const a=cs.find(z=>z.id===k);return a?a.nombre:"Cuenta";};
+  box.innerHTML=`<div class="ghead"><h2>Mi dinero</h2></div>
+   <div class="ghero"><div class="l">Lo que de verdad tengo</div><div class="big num">${money(neto)}</div><span class="vs">Tengo + Me deben − Debo</span>
+     <div class="gsplit"><div>Tengo<b class="num">${money(tengo)}</b></div><div>Debo<b class="num">${money(debo)}</b></div><div>Me deben<b class="num">${money(meDeben)}</b></div></div></div>
+   ${sinSaldo.length?`<div class="gtip" style="margin-bottom:14px">👉 Pon cuánto tienes hoy en ${sinSaldo.map(a=>"<b>"+esc(a.nombre)+"</b>").join(", ")}. Solo una vez: después se ajusta solo con lo que registres.</div>`:""}
+   <section class="card" style="margin-bottom:14px"><div class="section-head"><h2>💵 Tengo</h2><b class="num" style="color:var(--green)">${money(tengo)}</b></div>
+     ${cs.map(a=>`<div class="gmv" data-dsaldo="${esc(a.id)}"><span class="gem">${a.em}</span><div class="i"><b>${esc(a.nombre)}</b><div class="gchips"><span class="gchip">${a.saldo===null?"Toca para poner tu saldo":a.tipo==="ahorro"?"Toca para cambiarlo":"Se ajusta solo · toca para corregir"}</span></div></div><div class="m">${a.saldo===null?'<span style="color:var(--accent)">Poner</span>':money(a.saldo)}</div></div>`).join("")}
+     <div class="actions" style="margin-top:10px;flex-wrap:wrap"><button type="button" id="dAddCta">+ Agregar efectivo, cuenta o ahorro</button></div></section>
+   <section class="card" style="margin-bottom:14px"><div class="section-head"><h2>📉 Debo</h2><b class="num" style="color:var(--red)">${money(debo)}</b></div>
+     <div class="glab" style="margin:2px 0 4px">Tarjetas de crédito · ${money(debT)} <span class="gchip">se llena solo</span></div>
+     ${tcs.length?tcs.map(x=>`<div class="gmv" style="cursor:default">${bankAv(x.t)}<div class="i"><b>${esc(x.t.nombre)}</b><div class="gchips"><span class="gchip">Saldo total, incluye meses</span></div></div><div class="m">${money(x.d)}</div></div>`).join(""):'<p class="muted" style="margin:0 0 8px">Tus tarjetas no tienen saldo.</p>'}
+     <div class="glab" style="margin:12px 0 4px">Préstamos que me hicieron · ${money(debP)}</div>
+     ${pD.length?pD.map(filaP).join(""):'<p class="muted" style="margin:0 0 8px">No le debes a nadie.</p>'}
+     <div class="actions" style="margin-top:10px"><button type="button" id="dAddDebo">+ Me prestaron dinero</button></div></section>
+   <section class="card" style="margin-bottom:14px"><div class="section-head"><h2>🤝 Me deben</h2><b class="num" style="color:var(--accent)">${money(meDeben)}</b></div>
+     ${pM.length?pM.map(filaP).join(""):'<p class="muted" style="margin:0 0 8px">Nadie te debe.</p>'}
+     <div class="actions" style="margin-top:10px"><button type="button" id="dAddMe">+ Le presté dinero a alguien</button></div></section>
+   ${recientes.length?`<section class="card" style="margin-bottom:14px"><div class="section-head"><h2>Últimos movimientos</h2></div>${recientes.map(x=>`<div class="gmv" style="cursor:default"><span class="gem">${x.m>=0?"⬇️":"⬆️"}</span><div class="i"><b style="font-size:15px">${esc(x.txt)}</b><div class="gchips"><span class="gchip">${esc(x.det)} · ${esc(nomCta(x.k))}</span></div></div><div class="m" style="color:${x.m>=0?"var(--green)":"var(--red)"}">${x.m>=0?"+":"−"}${money(Math.abs(x.m))}<small>${fd(x.f)}</small></div></div>`).join("")}</section>`:""}
+   ${liq.length?`<section class="card" style="margin-bottom:14px"><div class="section-head"><h2>Préstamos liquidados</h2><button type="button" class="small" id="dLiq">${dVerLiq?"Ocultar":"Ver ("+liq.length+")"}</button></div>${dVerLiq?liq.map(filaP).join(""):""}</section>`:""}
+   <p class="muted" style="font-size:13px;text-align:center;margin:0 0 10px">Préstamos: solo lo prestado (capital), sin intereses.</p>`;
+  box.querySelectorAll("[data-dsaldo]").forEach(r=>r.onclick=()=>openSaldo(r.dataset.dsaldo));
+  box.querySelectorAll("[data-dprest]").forEach(r=>r.onclick=()=>openPrestDet(r.dataset.dprest));
+  $("#dAddCta").onclick=openExtra;$("#dAddDebo").onclick=()=>openPrestamo("debo");$("#dAddMe").onclick=()=>openPrestamo("medeben");
+  if($("#dLiq"))$("#dLiq").onclick=()=>{dVerLiq=!dVerLiq;renderDinero();};}
+
+function openSaldo(id){const a=dCuentas().find(x=>x.id===id);if(!a)return;const cur=dSaldo(id);const extra=(dcfg.extras||[]).some(x=>x.id===id);
+  $("#fBody").innerHTML=`<h2 id="fTitle">${cur===null?"¿Cuánto tienes hoy?":"Corregir saldo"}</h2>
+    <p style="margin:0"><b>${esc(a.nombre)}</b>${cur!==null?`<br><span class="muted">La app dice ${money(cur)}</span>`:""}</p>
+    <input id="dsM" class="gamt num" type="number" inputmode="decimal" step="0.01" placeholder="$ 0" value="${cur!==null?cur:""}" aria-label="Saldo">
+    <p class="muted" style="margin:0;font-size:14px">${a.tipo==="ahorro"?"Escribe lo que hay hoy. Cámbialo cuando quieras.":"Escribe lo que tienes en este momento. De aquí en adelante lo que registres (gastos, pagos de tarjeta, préstamos y abonos) lo mueve solo."}</p>
+    <div class="modal-foot">${extra?`<button type="button" class="danger" id="dsDel">Quitar</button>`:""}<button type="button" id="dsCancel">Cancelar</button><button type="button" class="primary" id="dsSave">Guardar</button></div>`;
+  dAbrir();$("#dsCancel").onclick=closeFicha;setTimeout(()=>$("#dsM").focus(),60);
+  $("#dsSave").onclick=async()=>{const raw=$("#dsM").value;if(raw===""){toast("Escribe cuánto tienes.");return;}const v=r2(raw);
+    const saldos=Object.assign({},dcfg.saldos||{});saldos[id]={base:v,fecha:iso(today()),ts:Date.now()};
+    try{await guardarDcfg(Object.assign({},dcfg,{saldos}));closeFicha();toast(cur===null?"Saldo guardado":"Saldo corregido"+(cur!==v?" ("+(v>cur?"+":"−")+money(Math.abs(v-cur))+")":""));}catch(e){toast("No se pudo guardar.");}};
+  if($("#dsDel"))$("#dsDel").onclick=async()=>{const b=$("#dsDel");if(b.dataset.ok!=="1"){b.dataset.ok="1";b.textContent="¿Seguro?";return;}
+    const saldos=Object.assign({},dcfg.saldos||{});delete saldos[id];
+    try{await guardarDcfg(Object.assign({},dcfg,{saldos,extras:(dcfg.extras||[]).filter(x=>x.id!==id)}));closeFicha();toast("Quitado");}catch(e){toast("No se pudo guardar.");}};}
+
+function openExtra(){let tipo="ahorro";
+  const draw=()=>{$("#fBody").innerHTML=`<h2 id="fTitle">Agregar a “Tengo”</h2>
+    <div class="glab">¿Qué es?</div>
+    <div class="gpay"><button type="button" class="gopt" data-xt="debito" aria-pressed="${tipo==="debito"}">🏦 Cuenta de débito</button><button type="button" class="gopt" data-xt="ahorro" aria-pressed="${tipo==="ahorro"}">🐷 Ahorro, tanda, caja o inversión</button><button type="button" class="gopt" data-xt="efectivo" aria-pressed="${tipo==="efectivo"}">💵 Otro efectivo (sobre, caja chica…)</button></div>
+    ${tipo==="debito"?`<p class="muted" style="margin:0">La cuenta de débito también te sirve para registrar gastos y subir su estado de cuenta.</p>`:`<div class="form"><label class="full" for="xN">Nombre<input id="xN" placeholder="${tipo==="ahorro"?"Ej. Tanda de la oficina, Caja de ahorro":"Ej. Sobre de la casa"}"></label>
+    <label class="full" for="xM">¿Cuánto hay hoy?<input id="xM" type="number" inputmode="decimal" step="0.01" placeholder="$ 0"></label></div>`}
+    <div class="modal-foot"><button type="button" id="xCancel">Cancelar</button><button type="button" class="primary" id="xSave">${tipo==="debito"?"Siguiente":"Guardar"}</button></div>`;
+    $("#fBody").querySelectorAll("[data-xt]").forEach(b=>b.onclick=()=>{tipo=b.dataset.xt;draw();});
+    $("#xCancel").onclick=closeFicha;
+    $("#xSave").onclick=async()=>{
+      if(tipo==="debito"){openCuenta(v=>{if(v&&v.startsWith("deb:"))setTimeout(()=>openSaldo(v.slice(4)),50);else closeFicha();});return;}
+      const n=$("#xN").value.trim();if(!n){toast("Escribe un nombre.");return;}const id=newId("x");
+      const saldos=Object.assign({},dcfg.saldos||{});saldos[id]={base:r2($("#xM").value||0),fecha:iso(today()),ts:Date.now()};
+      try{await guardarDcfg(Object.assign({},dcfg,{saldos,extras:(dcfg.extras||[]).concat([{id,nombre:n,tipo}])}));closeFicha();toast("Agregado");}catch(e){toast("No se pudo guardar.");}};};
+  dAbrir();draw();}
+
+function openPrestamo(lado){const debo=lado==="debo";let cta=dDefCta();
+  $("#fBody").innerHTML=`<h2 id="fTitle">${debo?"Me prestaron dinero":"Le presté dinero"}</h2>
+    <div class="form"><label class="full" for="prP">${debo?"¿Quién te prestó?":"¿A quién le prestaste?"}<input id="prP" placeholder="Nombre"></label>
+    <label class="full" for="prM">¿Cuánto? (solo lo prestado, sin intereses)<input id="prM" type="number" inputmode="decimal" step="0.01" placeholder="$ 0"></label></div>
+    <div class="glab">${debo?"¿A dónde entró el dinero?":"¿De dónde salió el dinero?"}</div>${dCtaPick(cta)}
+    <div class="form"><label class="full" for="prN">Nota (opcional)<input id="prN" placeholder="${debo?"Ej. para la llanta":"Ej. le pago en la quincena"}"></label>
+    <label class="full" for="prF">Fecha<input id="prF" type="date" max="${iso(today())}" value="${iso(today())}"></label></div>
+    <div class="modal-foot"><button type="button" id="prCancel">Cancelar</button><button type="button" class="primary" id="prSave">Guardar</button></div>`;
+  dAbrir();dWirePick(()=>cta,v=>cta=v);$("#prCancel").onclick=closeFicha;setTimeout(()=>$("#prP").focus(),60);
+  $("#prSave").onclick=async()=>{const p=$("#prP").value.trim(),m=r2($("#prM").value);if(!p){toast("Escribe el nombre.");return;}if(!(m>0)){toast("Escribe cuánto.");return;}
+    const n={id:newId("p"),lado,persona:p,monto:m,fecha:$("#prF").value||iso(today()),cuenta:cta||null,nota:$("#prN").value.trim(),ts:Date.now(),abonos:[]};
+    try{await guardarDcfg(Object.assign({},dcfg,{prestamos:(dcfg.prestamos||[]).concat([n])}));closeFicha();toast(debo?"Anotado: le debes "+money(m)+" a "+p:"Anotado: "+p+" te debe "+money(m));}catch(e){toast("No se pudo guardar.");}};}
+
+function openPrestDet(id){const p=(dcfg.prestamos||[]).find(x=>x.id===id);if(!p)return;const debo=p.lado==="debo",pe=dPend(p);
+  $("#fBody").innerHTML=`<div class="section-head" style="margin:0"><h2 id="fTitle">${esc(p.persona)}</h2><button type="button" id="pdClose">Cerrar</button></div>
+    <p style="margin:0">${debo?"Te prestó":"Le prestaste"} <b>${money(p.monto)}</b> el ${fd(p.fecha)}${p.nota?" · "+esc(p.nota):""}</p>
+    <div class="gok" style="margin:0">${pe>0.009?(debo?"Le debes ":"Te debe ")+"<b>"+money(pe)+"</b>":"✅ Liquidado"}</div>
+    ${(p.abonos||[]).length?`<div><div class="glab" style="margin-bottom:4px">Abonos</div>${p.abonos.map((a,i)=>`<div class="gmv" style="cursor:default"><span class="gem">💸</span><div class="i"><b style="font-size:15px">${money(a.monto)}</b><div class="gchips"><span class="gchip">${fd(a.fecha)}</span></div></div><button type="button" class="small danger" data-delab="${i}">Quitar</button></div>`).join("")}</div>`:""}
+    <div class="modal-foot"><button type="button" class="danger" id="pdDel">Borrar préstamo</button>${pe>0.009?`<button type="button" class="primary" id="pdAb">${debo?"Le abono":"Me abonó"}</button>`:""}</div>`;
+  dAbrir();$("#pdClose").onclick=closeFicha;
+  const upd=async(np,msg)=>{try{await guardarDcfg(Object.assign({},dcfg,{prestamos:(dcfg.prestamos||[]).map(x=>x.id===id?np:x).filter(Boolean)}));toast(msg);}catch(e){toast("No se pudo guardar.");}};
+  $("#fBody").querySelectorAll("[data-delab]").forEach(b=>b.onclick=async()=>{if(b.dataset.ok!=="1"){b.dataset.ok="1";b.textContent="¿Seguro?";return;}
+    const ab=(p.abonos||[]).slice();ab.splice(Number(b.dataset.delab),1);await upd(Object.assign({},p,{abonos:ab}),"Abono quitado");openPrestDet(id);});
+  $("#pdDel").onclick=async()=>{const b=$("#pdDel");if(b.dataset.ok!=="1"){b.dataset.ok="1";b.textContent="¿Seguro? Se borra todo";return;}await upd(null,"Préstamo borrado");closeFicha();};
+  if($("#pdAb"))$("#pdAb").onclick=()=>openAbono(id);}
+
+function openAbono(id){const p=(dcfg.prestamos||[]).find(x=>x.id===id);if(!p)return;const debo=p.lado==="debo",pe=dPend(p);let cta=p.cuenta&&(dcfg.saldos||{})[p.cuenta]?p.cuenta:dDefCta();
+  $("#fBody").innerHTML=`<h2 id="fTitle">${debo?"Le abono a "+esc(p.persona):esc(p.persona)+" me abonó"}</h2>
+    <p class="muted" style="margin:0">Falta ${money(pe)}</p>
+    <input id="abM" class="gamt num" type="number" inputmode="decimal" step="0.01" value="${pe}" aria-label="Monto">
+    <div class="glab">${debo?"¿De dónde pagaste?":"¿A dónde entró?"}</div>${dCtaPick(cta)}
+    <div class="form"><label class="full" for="abF">Fecha<input id="abF" type="date" max="${iso(today())}" value="${iso(today())}"></label></div>
+    <div class="modal-foot"><button type="button" id="abCancel">Cancelar</button><button type="button" class="primary" id="abSave">Guardar abono</button></div>`;
+  dAbrir();dWirePick(()=>cta,v=>cta=v);$("#abCancel").onclick=()=>openPrestDet(id);
+  $("#abSave").onclick=async()=>{const m=Math.min(r2($("#abM").value),pe);if(!(m>0)){toast("Escribe cuánto.");return;}
+    const np=Object.assign({},p,{abonos:(p.abonos||[]).concat([{monto:m,fecha:$("#abF").value||iso(today()),cuenta:cta||null,ts:Date.now()}])});
+    try{await guardarDcfg(Object.assign({},dcfg,{prestamos:(dcfg.prestamos||[]).map(x=>x.id===id?np:x)}));closeFicha();toast(dPend(np)<=0.009?"¡Préstamo liquidado!":"Abono guardado · falta "+money(dPend(np)));}catch(e){toast("No se pudo guardar.");}};}
+
 /* ---------- estado de cuenta de débito ---------- */
 async function runDebitoImport(blob,mime,asset){
   const fail=msg=>{$("#ovF").classList.remove("busy");$("#fBody").innerHTML=`<h2 id="fTitle">No se pudo leer</h2><p>${esc(msg)}</p><div class="actions"><button type="button" class="primary" id="fClose2">Cerrar</button></div>`;$("#fClose2").onclick=closeFicha;};
@@ -1996,8 +2144,8 @@ Incluye TODOS los movimientos del periodo, en orden de fecha.`+(inp.text?"\n\nTE
 }
 function dupGasto(cuentaId,x){return compras.some(c=>(c.cuenta===cuentaId||!cuentaId)&&medioDe(c)==="debito"&&Math.abs(Number(c.monto||0)-x.monto)<0.01&&Math.abs((parseD(c.fecha)-parseD(x.fecha))/864e5)<=2);}
 function dupPagoTc(t,x){return (t.pagos||[]).some(p=>Math.abs(Number(p.monto||0)-x.monto)<0.5&&Math.abs((parseD(p.fecha)-parseD(x.fecha))/864e5)<=3);}
-async function registrarPagoDebito(t,m,f,desde){
-  const nuevo={monto:m,fecha:f,comprobante:null,ref:null,registrado:Date.now(),origen:"debito",desde:desde||""};let n;
+async function registrarPagoDebito(t,m,f,desde,desdeCta){
+  const nuevo={monto:m,fecha:f,comprobante:null,ref:null,registrado:Date.now(),origen:"debito",desde:desde||""};if(desdeCta)nuevo.desdeCta=desdeCta;let n;
   if(t.fechaCorte&&f<=t.fechaCorte){nuevo.soloHistorial=true;n=Object.assign({},t,{pagos:(t.pagos||[]).concat([nuevo])});}
   else{const pagado=r2(pagadoDe(t)+(isPend(t)?m:0));const cubre=isPend(t)&&pagado+0.5>=Number(t.pagoSinIntereses||0);
     n=Object.assign({},t,{pagos:(t.pagos||[]).concat([nuevo]),pagadoCiclo:isPend(t)?pagado:pagadoDe(t)});
@@ -2036,7 +2184,7 @@ function reviewDebito(v,asset){
         await guardarGcfg(cfg);
         const a=cuentaDe(cta)||{nombre:nomNuevo};let nG=0,nP=0,nO=0;
         for(const x of mv){
-          if(x.tipo==="pagoTarjeta"&&x.tc){const t=tarjetas.find(z=>z.id===x.tc);if(t&&!dupPagoTc(t,x)){await registrarPagoDebito(t,x.monto,x.fecha,a.nombre);nP++;}continue;}
+          if(x.tipo==="pagoTarjeta"&&x.tc){const t=tarjetas.find(z=>z.id===x.tc);if(t&&!dupPagoTc(t,x)){await registrarPagoDebito(t,x.monto,x.fecha,a.nombre,cta);nP++;}continue;}
           if(dupGasto(cta,x))continue;
           await saveDoc("compras",newId(x.tipo==="gasto"?"g":"o"),{tarjeta:"",medio:"debito",cuenta:cta,tipo:x.tipo,origen:"estado",fecha:x.fecha,comercio:x.desc,producto:"",categoria:x.tipo==="gasto"?(x.cat||"Otros"):"",motivo:"",monto:x.monto,meses:1,mensualidad:null,comprobante:null,comoAparece:x.desc});
           if(x.tipo==="gasto")nG++;else nO++;}
@@ -2344,12 +2492,12 @@ ${JSON.stringify(data)}`;
 
 /* ---------- pestañas ---------- */
 function showTab(name){
-  ["pagos","tarjetas","compras","analisis"].forEach(n=>{$("#tab-"+n).hidden=n!==name;});window.scrollTo(0,0);
+  ["pagos","tarjetas","compras","dinero","analisis"].forEach(n=>{$("#tab-"+n).hidden=n!==name;});window.scrollTo(0,0);
   document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===name));
   if(location.hash!=="#"+name&&name!=="pagos") history.replaceState(null,"","#"+name); else if(name==="pagos"&&location.hash) history.replaceState(null,"",location.pathname+location.search);
 }
 $("#tabs").addEventListener("click",e=>{const b=e.target.closest("button[data-tab]");if(b)showTab(b.dataset.tab);});
-window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(["tarjetas","compras","analisis"].includes(h))showTab(h);});
+window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(["tarjetas","compras","dinero","analisis"].includes(h))showTab(h);});
 document.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;
   if(b.dataset.ficha) openFicha(b.dataset.ficha);
